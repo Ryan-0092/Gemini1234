@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>碁泰會議餐點 - 專業訂購系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; }
+        .glass-bar {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(12px);
+            border-top: 1px solid rgba(0, 0, 0, 0.05);
+        }
+        .tab-active { color: #1e40af; border-bottom: 2px solid #1e40af; }
+        .loading-spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #1e40af;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen">
+
+    <!-- 頂部導航 -->
+    <nav class="sticky top-0 z-50 bg-white shadow-sm px-4 py-3 flex justify-between items-center">
+        <div class="flex items-center gap-2">
+            <div class="bg-blue-800 p-2 rounded-lg text-white">
+                <i data-lucide="clipboard-check"></i>
+            </div>
+            <h1 class="font-bold text-xl tracking-tight text-blue-900">碁泰會議餐點</h1>
+        </div>
+        <div class="flex items-center gap-3">
+            <button id="admin-toggle" class="flex items-center gap-1 px-3 py-2 hover:bg-gray-100 rounded-lg transition-colors text-gray-600 font-medium text-sm border">
+                <i data-lucide="shield-check" class="w-4 h-4"></i>
+                後台管理
+            </button>
+        </div>
+    </nav>
+
+    <!-- 管理員切換標籤 (切換管理模式後顯示) -->
+    <div id="admin-mode-tabs" class="hidden bg-white border-b flex justify-around text-sm font-bold shadow-inner">
+        <button onclick="switchView('user')" class="py-4 px-6 flex-1 text-center hover:bg-gray-50 border-r" id="tab-user">點餐介面</button>
+        <button onclick="switchView('stats')" class="py-4 px-6 flex-1 text-center hover:bg-gray-50 border-r" id="tab-stats">訂單彙整</button>
+        <button onclick="switchView('editor')" class="py-4 px-6 flex-1 text-center hover:bg-gray-50" id="tab-editor">菜單自訂</button>
+    </div>
+
+    <!-- 主要內容區 -->
+    <main class="max-w-4xl mx-auto pb-32">
+
+        <!-- 1. 點餐介面 View -->
+        <section id="view-user" class="p-4">
+            <div id="category-tabs" class="flex gap-2 overflow-x-auto no-scrollbar pb-4">
+                <!-- 由 JS 根據選單分類動態生成 -->
+            </div>
+
+            <div id="menu-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <!-- 餐點卡片動態生成 -->
+            </div>
+        </section>
+
+        <!-- 2. 訂單統計 View -->
+        <section id="view-stats" class="hidden p-4 space-y-6">
+            <div class="flex justify-between items-center">
+                <h2 class="text-xl font-bold border-l-4 border-blue-800 pl-3">數據統計</h2>
+                <button onclick="exportOrderText()" class="flex items-center gap-2 bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-blue-900 transition">
+                    <i data-lucide="copy" class="w-4 h-4"></i>
+                    一鍵複製彙整文字
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- 餐點總量 -->
+                <div class="bg-white p-6 rounded-2xl shadow-sm border">
+                    <h3 class="font-bold mb-4 flex items-center gap-2 text-blue-800">
+                        <i data-lucide="box" class="w-5 h-5"></i> 採購總量統計
+                    </h3>
+                    <div id="summary-list" class="space-y-3"></div>
+                </div>
+
+                <!-- 人員明細 -->
+                <div class="bg-white p-6 rounded-2xl shadow-sm border">
+                    <h3 class="font-bold mb-4 flex items-center gap-2 text-green-700">
+                        <i data-lucide="users" class="w-5 h-5"></i> 訂購人名單
+                    </h3>
+                    <div id="user-list" class="space-y-3"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. 菜單編輯 View -->
+        <section id="view-editor" class="hidden p-4 space-y-6">
+            <div class="flex justify-between items-center">
+                <h2 class="text-xl font-bold border-l-4 border-blue-800 pl-3">菜單管理</h2>
+                <div class="flex gap-2">
+                    <label class="cursor-pointer bg-purple-700 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-purple-800 transition flex items-center gap-2">
+                        <i data-lucide="scan-text" class="w-4 h-4"></i>
+                        AI 照片導入
+                        <input type="file" accept="image/*" class="hidden" onchange="handleMenuOCR(event)">
+                    </label>
+                    <button onclick="addNewMenuItem()" class="bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-blue-900 transition flex items-center gap-2">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        手動新增項目
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-blue-50 p-4 rounded-xl text-sm text-blue-800 border border-blue-100">
+                💡 <b>小提示：</b> 您可以自由填寫分類（如：排餐、素食、冷飲），系統會自動生成點餐標籤。
+            </div>
+
+            <div id="editor-list" class="space-y-3"></div>
+        </section>
+
+    </main>
+
+    <!-- 底部懸浮條 (購物車) -->
+    <div id="cart-bar" class="fixed bottom-0 left-0 right-0 glass-bar p-4 flex justify-between items-center transition-transform translate-y-full border-t">
+        <div class="flex flex-col">
+            <span id="cart-count" class="text-xs text-gray-500 font-bold uppercase tracking-wider">選購份數: 0</span>
+            <span id="cart-total" class="text-xl font-black text-blue-800">$ 0</span>
+        </div>
+        <div class="flex gap-2">
+            <input id="user-name-input" type="text" placeholder="輸入姓名" class="w-28 px-3 py-2 rounded-lg border focus:ring-2 focus:ring-blue-800 text-sm font-medium">
+            <button onclick="submitOrder()" class="bg-blue-800 text-white px-6 py-2 rounded-xl font-bold shadow-lg hover:bg-blue-900 transition-all">
+                確認點餐
+            </button>
+        </div>
+    </div>
+
+    <!-- 彈窗: 訂單細節自訂 -->
+    <div id="modal-backdrop" class="fixed inset-0 bg-black/60 z-[60] hidden flex items-end sm:items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 space-y-6 animate-in slide-in-from-bottom duration-300">
+            <div class="flex justify-between items-start">
+                <div>
+                    <h3 id="modal-title" class="text-xl font-bold text-gray-800">餐點名稱</h3>
+                    <p id="modal-price" class="text-blue-700 font-black text-lg mt-1">$ 0</p>
+                </div>
+                <button onclick="closeModal()" class="p-2 bg-gray-100 rounded-full hover:bg-gray-200 transition"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-bold text-gray-700 mb-2">特殊需求 (備註)</label>
+                    <input id="modal-note" type="text" placeholder="如：不蔥、不辣、少冰等" class="w-full px-4 py-3 rounded-xl bg-gray-50 border border-gray-100 focus:ring-2 focus:ring-blue-800 outline-none">
+                </div>
+                <div class="flex items-center justify-between bg-gray-50 p-4 rounded-xl">
+                    <span class="font-bold">選購數量</span>
+                    <div class="flex items-center gap-5">
+                        <button onclick="updateModalQty(-1)" class="w-10 h-10 rounded-full bg-white border shadow-sm flex items-center justify-center font-bold text-xl hover:bg-gray-50 transition">-</button>
+                        <span id="modal-qty" class="text-xl font-black w-6 text-center">1</span>
+                        <button onclick="updateModalQty(1)" class="w-10 h-10 rounded-full bg-white border shadow-sm flex items-center justify-center font-bold text-xl hover:bg-gray-50 transition">+</button>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="addToCartFromModal()" class="w-full bg-blue-800 text-white py-4 rounded-2xl font-bold text-lg shadow-lg hover:bg-blue-900 transition-all">
+                加入點餐單
+            </button>
+        </div>
+    </div>
+
+    <!-- AI 處理中 Overlay -->
+    <div id="ai-loading" class="fixed inset-0 bg-white/95 z-[100] hidden flex-col items-center justify-center">
+        <div class="loading-spinner mb-4"></div>
+        <p class="text-lg font-bold text-blue-900">AI 正在辨識菜單...</p>
+        <p class="text-sm text-gray-400">這需要幾秒鐘時間</p>
+    </div>
+
+    <script>
+        const apiKey = ""; 
+
+        // --- 初始化狀態 ---
+        let state = {
+            view: 'user',
+            isAdmin: false,
+            activeCategory: '全部',
+            menu: [
+                { id: 1, name: '招牌會議便當', price: 120, category: '會議便當' },
+                { id: 2, name: '日式鯖魚定食', price: 150, category: '會議便當' },
+                { id: 3, name: '特製蔬食餐盒 (素)', price: 120, category: '會議便當' },
+                { id: 4, name: '冰錫蘭紅茶', price: 35, category: '飲品' },
+                { id: 5, name: '熱美式咖啡', price: 50, category: '飲品' }
+            ],
+            cart: [],
+            orders: []
+        };
+
+        function init() {
+            lucide.createIcons();
+            loadFromStorage();
+            refreshUI();
+            
+            // 監聽管理員切換
+            document.getElementById('admin-toggle').addEventListener('click', () => toggleAdmin());
+
+            // 讀取上次使用的姓名
+            document.getElementById('user-name-input').value = localStorage.getItem('last_user_name') || '';
+        }
+
+        // 重新渲染所有動態部分
+        function refreshUI() {
+            renderCategories();
+            renderMenu();
+            renderStats();
+            renderEditor();
+        }
+
+        // --- 核心邏輯: 分類處理 ---
+        function getCategories() {
+            const cats = new Set(state.menu.map(item => item.category));
+            return ['全部', ...Array.from(cats)];
+        }
+
+        function renderCategories() {
+            const container = document.getElementById('category-tabs');
+            const categories = getCategories();
+            container.innerHTML = categories.map(cat => `
+                <button onclick="setCategory('${cat}')" class="whitespace-nowrap px-6 py-2 rounded-full text-sm font-bold transition-all ${state.activeCategory === cat ? 'bg-blue-800 text-white shadow-md' : 'bg-white text-gray-500 border'}">
+                    ${cat}
+                </button>
+            `).join('');
+        }
+
+        // --- 核心邏輯: 餐點清單 (移除圖片) ---
+        function renderMenu() {
+            const container = document.getElementById('menu-grid');
+            const filtered = state.activeCategory === '全部' ? state.menu : state.menu.filter(m => m.category === state.activeCategory);
+            
+            container.innerHTML = filtered.map(item => `
+                <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100 flex justify-between items-center cursor-pointer hover:border-blue-400 transition-all group" onclick="openModal(${item.id})">
+                    <div class="flex-1">
+                        <div class="text-[10px] font-bold text-blue-500 uppercase tracking-widest mb-1">${item.category}</div>
+                        <h3 class="font-bold text-gray-800 group-hover:text-blue-800 transition-colors">${item.name}</h3>
+                        <p class="text-blue-700 font-black mt-1">$${item.price}</p>
+                    </div>
+                    <div class="w-10 h-10 rounded-full bg-blue-50 text-blue-800 flex items-center justify-center group-hover:bg-blue-800 group-hover:text-white transition-all">
+                        <i data-lucide="plus" class="w-5 h-5"></i>
+                    </div>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        // --- 核心邏輯: 統計結果 (移除付款狀態與連結) ---
+        function renderStats() {
+            // 1. 餐點總量
+            const summaryContainer = document.getElementById('summary-list');
+            const itemCounts = {};
+            let totalRevenue = 0;
+
+            state.orders.forEach(order => {
+                order.items.forEach(item => {
+                    const key = `${item.name}${item.note ? ` (${item.note})` : ''}`;
+                    itemCounts[key] = (itemCounts[key] || 0) + item.qty;
+                    totalRevenue += item.price * item.qty;
+                });
+            });
+
+            summaryContainer.innerHTML = Object.entries(itemCounts).length > 0 ? 
+                Object.entries(itemCounts).map(([name, qty]) => `
+                    <div class="flex justify-between items-center p-3 bg-blue-50/50 rounded-xl">
+                        <span class="text-sm font-bold text-gray-700">${name}</span>
+                        <span class="font-black text-blue-800">x ${qty}</span>
+                    </div>
+                `).join('') + `<div class="mt-4 pt-4 border-t text-right font-black text-lg text-blue-900">總採購額預估：$${totalRevenue}</div>`
+                : '<div class="text-center text-gray-400 py-10 text-sm">尚未有任何訂單資料</div>';
+
+            // 2. 人員明細 (移除付款 Checkbox)
+            const userContainer = document.getElementById('user-list');
+            userContainer.innerHTML = state.orders.length > 0 ?
+                state.orders.map(order => `
+                    <div class="p-4 border-b last:border-0 hover:bg-gray-50 transition">
+                        <div class="flex justify-between items-center">
+                            <span class="font-black text-gray-800 text-sm underline decoration-blue-200 underline-offset-4">${order.userName}</span>
+                            <span class="text-xs font-black text-blue-700">$${order.items.reduce((acc, i) => acc + (i.price * i.qty), 0)}</span>
+                        </div>
+                        <div class="text-xs text-gray-500 mt-2 leading-relaxed">
+                            ${order.items.map(i => `<span class="bg-gray-100 px-1 rounded">${i.name}${i.note ? `(${i.note})` : ''} x ${i.qty}</span>`).join(' ')}
+                        </div>
+                    </div>
+                `).join('')
+                : '<div class="text-center text-gray-400 py-10 text-sm">尚無人員名單</div>';
+        }
+
+        // --- 核心邏輯: 菜單編輯 (移除圖片編輯) ---
+        function renderEditor() {
+            const container = document.getElementById('editor-list');
+            container.innerHTML = state.menu.map(item => `
+                <div class="bg-white p-4 rounded-xl border flex gap-3 items-center shadow-sm">
+                    <div class="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="sm:col-span-2">
+                            <label class="text-[10px] text-gray-400 font-bold uppercase">餐點名稱</label>
+                            <input type="text" value="${item.name}" onchange="updateMenuItem(${item.id}, 'name', this.value)" class="w-full font-bold border-b p-1 outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-gray-400 font-bold uppercase">價格</label>
+                            <input type="number" value="${item.price}" onchange="updateMenuItem(${item.id}, 'price', parseInt(this.value))" class="w-full font-black text-blue-700 border-b p-1 outline-none focus:border-blue-500">
+                        </div>
+                        <div class="sm:col-span-3">
+                            <label class="text-[10px] text-gray-400 font-bold uppercase">分類</label>
+                            <input type="text" value="${item.category}" onchange="updateMenuItem(${item.id}, 'category', this.value)" class="w-full text-sm text-gray-600 bg-gray-50 px-2 py-1 rounded outline-none focus:ring-1 focus:ring-blue-500">
+                        </div>
+                    </div>
+                    <button onclick="deleteMenuItem(${item.id})" class="text-red-300 hover:text-red-600 p-2 transition">
+                        <i data-lucide="trash-2" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        // --- 功能模組 ---
+        function setCategory(cat) {
+            state.activeCategory = cat;
+            refreshUI();
+        }
+
+        function toggleAdmin(force) {
+            state.isAdmin = force !== undefined ? force : !state.isAdmin;
+            const tabs = document.getElementById('admin-mode-tabs');
+            const adminBtn = document.getElementById('admin-toggle');
+            
+            if (state.isAdmin) {
+                tabs.classList.remove('hidden');
+                adminBtn.innerHTML = `<i data-lucide="user" class="w-4 h-4"></i> 結束管理`;
+                adminBtn.classList.add('bg-blue-800', 'text-white');
+                switchView('stats');
+            } else {
+                tabs.classList.add('hidden');
+                adminBtn.innerHTML = `<i data-lucide="shield-check" class="w-4 h-4"></i> 後台管理`;
+                adminBtn.classList.remove('bg-blue-800', 'text-white');
+                switchView('user');
+            }
+            lucide.createIcons();
+        }
+
+        function switchView(view) {
+            state.view = view;
+            ['user', 'stats', 'editor'].forEach(v => {
+                document.getElementById(`view-${v}`).classList.toggle('hidden', v !== view);
+                document.getElementById(`tab-${v}`)?.classList.toggle('tab-active', v === view);
+            });
+            refreshUI();
+        }
+
+        let modalState = { item: null, qty: 1, note: '' };
+        function openModal(itemId) {
+            const item = state.menu.find(m => m.id === itemId);
+            modalState = { item, qty: 1, note: '' };
+            document.getElementById('modal-title').innerText = item.name;
+            document.getElementById('modal-price').innerText = `$${item.price}`;
+            document.getElementById('modal-qty').innerText = '1';
+            document.getElementById('modal-note').value = '';
+            document.getElementById('modal-backdrop').classList.remove('hidden');
+        }
+
+        function closeModal() { document.getElementById('modal-backdrop').classList.add('hidden'); }
+        function updateModalQty(delta) { 
+            modalState.qty = Math.max(1, modalState.qty + delta);
+            document.getElementById('modal-qty').innerText = modalState.qty;
+        }
+
+        function addToCartFromModal() {
+            const note = document.getElementById('modal-note').value;
+            state.cart.push({ ...modalState.item, qty: modalState.qty, note });
+            updateCartUI();
+            closeModal();
+        }
+
+        function updateCartUI() {
+            const bar = document.getElementById('cart-bar');
+            const total = state.cart.reduce((acc, i) => acc + (i.price * i.qty), 0);
+            const count = state.cart.reduce((acc, i) => acc + i.qty, 0);
+            bar.classList.toggle('translate-y-full', count === 0);
+            document.getElementById('cart-count').innerText = `選購份數: ${count}`;
+            document.getElementById('cart-total').innerText = `$ ${total}`;
+        }
+
+        function submitOrder() {
+            const name = document.getElementById('user-name-input').value.trim();
+            if (!name) { alert('請輸入您的姓名以利統計！'); return; }
+            state.orders.push({
+                id: Date.now().toString(),
+                userName: name,
+                items: [...state.cart],
+                timestamp: new Date().toISOString()
+            });
+            state.cart = [];
+            localStorage.setItem('last_user_name', name);
+            updateCartUI();
+            alert('點餐已送出，謝謝您的配合！');
+            saveToStorage();
+        }
+
+        function exportOrderText() {
+            const itemCounts = {};
+            let total = 0;
+            state.orders.forEach(order => {
+                order.items.forEach(item => {
+                    const key = `${item.name}${item.note ? ` (${item.note})` : ''}`;
+                    itemCounts[key] = (itemCounts[key] || 0) + item.qty;
+                    total += item.price * item.qty;
+                });
+            });
+
+            let text = `📝 碁泰會議餐點：訂單彙整清單\n`;
+            text += `--------------------------\n`;
+            Object.entries(itemCounts).forEach(([name, qty]) => {
+                text += `${name} x ${qty}\n`;
+            });
+            text += `--------------------------\n`;
+            text += `預估總金額：$${total}`;
+
+            const el = document.createElement('textarea');
+            el.value = text;
+            document.body.appendChild(el);
+            el.select();
+            document.execCommand('copy');
+            document.body.removeChild(el);
+            alert('彙整文字已複製到剪貼簿，可直接貼上 Line 或 E-mail！');
+        }
+
+        // --- 菜單編輯操作 ---
+        function updateMenuItem(id, field, value) {
+            const item = state.menu.find(m => m.id === id);
+            if (item) item[field] = value;
+            saveToStorage();
+        }
+
+        function deleteMenuItem(id) {
+            if (confirm('確定要移除此餐點嗎？')) {
+                state.menu = state.menu.filter(m => m.id !== id);
+                refreshUI();
+                saveToStorage();
+            }
+        }
+
+        function addNewMenuItem() {
+            const newItem = { id: Date.now(), name: '新項目', price: 100, category: '自訂分類' };
+            state.menu.unshift(newItem);
+            refreshUI();
+            saveToStorage();
+        }
+
+        // --- AI OCR 功能 ---
+        async function handleMenuOCR(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                const base64Data = e.target.result.split(',')[1];
+                document.getElementById('ai-loading').classList.remove('hidden');
+                try {
+                    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{
+                                parts: [
+                                    { text: "請分析菜單圖片，並以 JSON 格式回傳餐點清單: [{\"name\": \"餐點名稱\", \"price\": 價格數字, \"category\": \"自訂分類\"}]。務必辨識繁體中文。" },
+                                    { inlineData: { mimeType: "image/png", data: base64Data } }
+                                ]
+                            }],
+                            generationConfig: { responseMimeType: "application/json" }
+                        })
+                    });
+                    const result = await response.json();
+                    const parsed = JSON.parse(result.candidates[0].content.parts[0].text);
+                    if (Array.isArray(parsed)) {
+                        state.menu = [...parsed.map(i => ({...i, id: Math.random()})), ...state.menu];
+                        refreshUI();
+                        alert(`AI 成功識別並導入了 ${parsed.length} 個項目！`);
+                    }
+                } catch (err) { alert('AI 辨識發生錯誤，請確認圖片是否清晰，或手動新增。'); }
+                finally { document.getElementById('ai-loading').classList.add('hidden'); }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // --- 資料持久化 ---
+        function saveToStorage() {
+            localStorage.setItem('kitai_order_state', JSON.stringify({
+                menu: state.menu,
+                orders: state.orders
+            }));
+        }
+
+        function loadFromStorage() {
+            const saved = localStorage.getItem('kitai_order_state');
+            if (saved) {
+                const data = JSON.parse(saved);
+                state.menu = data.menu;
+                state.orders = data.orders;
+            }
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
